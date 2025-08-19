@@ -1,48 +1,46 @@
+class CanvasUI {
+  ctx;
+  size = { width: 0, height: 0 };
 
-class CanvasUI{
-  ctx
-  size = { width:0, height: 0 };
-
-  constructor(selector){
+  constructor(selector) {
     const canvas = document.querySelector(selector);
-    this.ctx = canvas.getContext("2d");
-    this.size = {width: canvas.width, height: canvas.height};
+    this.ctx = canvas.getContext('2d');
+    this.size = { width: canvas.width, height: canvas.height };
   }
 
-  get center(){
-    return { x: this.size.width / 2, y: this.size.height / 2 }
+  get center() {
+    return { x: this.size.width / 2, y: this.size.height / 2 };
   }
-  resetCanvas(style = "white"){
+  resetCanvas(style = 'white') {
     this.ctx.fillStyle = style;
     this.ctx.fillRect(0, 0, this.size.width, this.size.height);
   }
 }
 
-class Circle{
-  #canvas
+class Circle {
+  #canvas;
   geometry = {
     centerX: 0,
     centerY: 0,
     radius: 0,
-    color: "white"
-  }
+    color: 'white'
+  };
 
-  constructor(canvas, geometry){
+  constructor(canvas, geometry) {
     this.#canvas = canvas;
     this.geometry = geometry;
-    
   }
 
-  render(){
+  render() {
     const { ctx } = this.#canvas;
-    const { centerX, centerY, radius, color} = this.geometry;
+    const { centerX, centerY, radius, color } = this.geometry;
     ctx.beginPath();
-    ctx.arc(centerX, centerY, radius, 0, 2*Math.PI);
+    ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
     ctx.fillStyle = color;
-    ctx.fill()
+    ctx.fill();
   }
 
-  updateCenter(centerX, centerY){
+  updateCenter(centerX, centerY) {
     this.geometry.centerX = centerX;
     this.geometry.centerY = centerY;
 
@@ -50,72 +48,113 @@ class Circle{
   }
 }
 
+class CanvasApp {
+  #circles = [];
+  #canvas;
 
-class CanvasApp{
-  #circle
-  #canvas
-  #orbitRadius = 100;
-  #currentAngle = 0;
-  #lastTime = performance.now();
-  velocity = 1;
-  
+  startCanvas() {
+    this.#canvas = new CanvasUI('#board');
 
-  startCanvas(){
-    this.#canvas = new CanvasUI("#board");
-    const {centerX, centerY} = this.#getOrbitCenter(0)
+    const blueCircle = this.#generateCircle(20, 'blue', 0, 100);
+    const greenCircle = this.#generateCircle(20, 'green', 125, 50);
 
-    const circleGeometry = { centerX, centerY, radius: 30, color: "red" };
-    this.#circle = new Circle(this.#canvas, circleGeometry);
+    this.#circles = [blueCircle, greenCircle];
 
-    this.#circle.render();
+    this.#circles.forEach(({ circle }) => circle.render());
   }
 
-  animateCircle(){
-    this.#canvas.resetCanvas("rgb(255 255 255 / 0.3)");
-    this.#currentAngle += this.#getRadialVelocity();
-    console.log(this.#currentAngle)
-    if(this.#currentAngle >= 360) this.#currentAngle = 0;
-    const {centerX, centerY} = this.#getOrbitCenter(this.#currentAngle);
+  animateCircle() {
+    this.#canvas.resetCanvas('rgb(255 255 255 / 0.2)');
+    this.#circles.forEach((circle) => {
+      const { radialVelocity, lastTime } = this.#getRadialVelocity(
+        circle.velocity,
+        circle.lastTime
+      );
+      const angle = circle.orbitAngle + radialVelocity;
+      const { centerX, centerY } = this.#getOrbitCenter(
+        angle,
+        circle.orbitRadius
+      );
+      circle.circle.updateCenter(centerX, centerY);
+      circle.orbitAngle = angle;
+      circle.lastTime = lastTime;
+    });
 
-    this.#circle.updateCenter(centerX, centerY);
-
-    requestAnimationFrame(()=>this.animateCircle());
+    requestAnimationFrame(() => this.animateCircle());
   }
 
-  #getOrbitCenter(angle, orbitRadius = this.#orbitRadius){
+  updateProperty(value, id, property) {
+    this.#circles.forEach((circle) => {
+      if (circle.id === id) {
+        circle[property] = value;
+      }
+    });
+  }
+
+  #getOrbitCenter(angle, orbitRadius) {
     const { x, y } = this.#canvas.center;
-    const radians = (angle * Math.PI)/180;
-    const centerX = x + orbitRadius*Math.cos(radians);
-    const centerY = y + orbitRadius*Math.sin(radians);
+    const radians = (angle * Math.PI) / 180;
+    const centerX = x + orbitRadius * Math.cos(radians);
+    const centerY = y + orbitRadius * Math.sin(radians);
 
-    return {centerX, centerY};
+    return { centerX, centerY };
   }
 
-  #getRadialVelocity(){
+  #getRadialVelocity(velocity, lastTime) {
     const now = performance.now();
-    const delta = (now - this.#lastTime) / 1000;
-    this.#lastTime = now;
-    //el valor de 30 es para que la animación sea más rapida, ya que sin él la animación es myu lenta.
-    return this.velocity * delta * 30;
+    const delta = (now - lastTime) / 1000;
+    //el valor de 30 es para que la animación sea más rapida, ya que sin él la animación es muy lenta.
+    return { radialVelocity: velocity * delta * 30, lastTime: now };
+  }
+
+  #generateCircle(radius, color, orbitAngle, orbitRadius) {
+    const { centerX, centerY } = this.#getOrbitCenter(orbitAngle, orbitRadius);
+    const circleGeometry = {
+      centerX: centerX,
+      centerY: centerY,
+      radius,
+      color
+    };
+    const circle = new Circle(this.#canvas, circleGeometry);
+    const lastTime = performance.now();
+
+    return {
+      id: color,
+      circle,
+      velocity: 1,
+      orbitRadius,
+      orbitAngle,
+      lastTime
+    };
   }
 }
 
-
-window.addEventListener("load", ()=>{
-  const range = document.querySelector("#velocity");
-  const value = document.querySelector("#v_value");
+window.addEventListener('load', () => {
+  const controls = [
+    { vel: '#blue_vel', val: '#bv_value', orbit: '#blue_orbit', oval: '#bo_value', id: 'blue' },
+    { vel: '#green_vel', val: '#gv_value', orbit: '#green_orbit', oval: '#go_value', id: 'green' }
+  ];
 
   const app = new CanvasApp();
-
   app.startCanvas();
-
   app.animateCircle();
 
+  controls.forEach(({ vel, val, orbit, oval, id }) => {
+    const velRange = document.querySelector(vel);
+    const velLabel = document.querySelector(val);
+    const orbitRange = document.querySelector(orbit);
+    const orbitLabel = document.querySelector(oval);
 
+    velRange.addEventListener('input', (event) => {
+      const value = event.target.value;
+      velLabel.textContent = `Velocidad: ${value}`;
+      app.updateProperty(Number(value), id, 'velocity');
+    });
 
-  range.addEventListener("input",(event)=>{
-    const velocity = event.target.value;
-    value.textContent = velocity;
-    app.velocity = Number(velocity);
-  })
-})
+    orbitRange.addEventListener('input', (event) => {
+      const value = event.target.value;
+      orbitLabel.textContent = `Orbita: ${value}px`;
+      app.updateProperty(Number(value), id, 'orbitRadius');
+    });
+  });
+});
