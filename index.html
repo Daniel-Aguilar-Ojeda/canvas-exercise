@@ -36,16 +36,22 @@
       .counter{
         position: absolute;
         right: calc(50% - 200px);
-        top: calc(50% - 200px);
+        top: calc(50% - 205px);
         font-size: 1.2rem;
         font-weight: 700;
         font-family: system-ui, sans-serif;
+      }
+
+      .colision{
+        top: calc(50% - 182px);
+        font-size: 0.8rem;
       }
     </style>
   </head>
 
   <body>
     <span class="counter">Círculos: 0</span>
+    <span class="counter colision">Colisiones: 0</span>
     <canvas
       id="board"
       height="300px"
