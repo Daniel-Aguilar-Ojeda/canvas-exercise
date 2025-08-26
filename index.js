@@ -6,9 +6,9 @@ class CanvasUI {
   size = { width: 0, height: 0 };
 
   constructor(selector) {
-    this.canvas = document.querySelector(selector);
-    this.ctx = this.canvas.getContext('2d');
-    this.size = { width: this.canvas.width, height: this.canvas.height };
+    this.#canvas = document.querySelector(selector);
+    this.ctx = this.#canvas.getContext('2d');
+    this.size = { width: this.#canvas.width, height: this.#canvas.height };
   }
 
   get center() {
@@ -21,7 +21,7 @@ class CanvasUI {
   }
 
   listenClick(handler) {
-    this.canvas.addEventListener('click', () => {
+    this.#canvas.addEventListener('click', () => {
       clearTimeout(this.#oneclickTimer);
       this.#oneclickTimer = setTimeout(() => {
         handler();
@@ -30,15 +30,45 @@ class CanvasUI {
   }
 
   listenDoubleClick(handler) {
-    this.canvas.addEventListener('dblclick', (event) => {
+    this.#canvas.addEventListener('dblclick', (event) => {
       clearTimeout(this.#oneclickTimer);
-
       handler(event);
     });
   }
 
   isPointInPath(path, x, y) {
     return this.ctx.isPointInPath(path, x, y);
+  }
+}
+
+class Line {
+  #canvas;
+  geometry = {
+    x1: 0,
+    y1: 0,
+    x2: 0,
+    y2: 0,
+    width: 1,
+    color: 'dark'
+  };
+
+  constructor(canvas, geometry = this.geometry) {
+    this.#canvas = canvas;
+
+    this.geometry = geometry;
+  }
+
+  render() {
+    const { ctx } = this.#canvas;
+    const { x1, x2, y1, y2, width, color } = this.geometry;
+
+    const line = new Path2D();
+    line.moveTo(x1, y1);
+    line.lineTo(x2, y2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+
+    ctx.stroke(line);
   }
 }
 
@@ -62,6 +92,7 @@ class Circle {
     const { centerX, centerY, radius } = this.geometry;
     const circle = new Path2D();
     circle.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+    //Se genera gradiente aquí para ajustar el centro del gradiente respecto al centro del círculo.
     const gradient = this.#generateGradient();
     ctx.fillStyle = gradient;
     ctx.fill(circle);
@@ -99,12 +130,17 @@ class Circle {
 
 class OrbitingCircle {
   circle;
-  orbitRadius = 0;
-  circleRadius = 0;
+  velocity = 1;
+  id = '';
+  #lines = [];
   #canvas;
-  #velocity = 1;
+  #orbitRadius = 0;
   #orbitAngle = 0;
   #lastTime = performance.now();
+  /**
+   * @type OrbitingCircle[]
+   */
+  #circlesOnCollision = [];
 
   constructor(radius, color, orbitAngle, orbitRadius, velocity, canvas) {
     this.#canvas = canvas;
@@ -115,22 +151,22 @@ class OrbitingCircle {
       radius,
       color
     };
-    this.#velocity = velocity;
+    this.velocity = velocity;
     this.circle = new Circle(this.#canvas, circleGeometry);
-    this.orbitRadius = orbitRadius;
+    this.#orbitRadius = orbitRadius;
     this.#orbitAngle = orbitAngle;
-    this.circleRadius = radius;
+    this.id = this.#getId();
   }
 
   updatePosition() {
     const { radialVelocity, lastTime } = this.#getRadialVelocity(
-      this.#velocity,
+      this.velocity,
       this.#lastTime
     );
     const angle = this.#orbitAngle + radialVelocity;
-    const { centerX, centerY } = this.#getOrbitCenter(angle, this.orbitRadius);
+    const { centerX, centerY } = this.#getOrbitCenter(angle, this.#orbitRadius);
     this.circle.updateCenter(centerX, centerY);
-    this.#orbitAngle = angle;
+    this.#orbitAngle = angle > 360 ? 0 : angle;
     this.#lastTime = lastTime;
   }
 
@@ -138,12 +174,48 @@ class OrbitingCircle {
     this.circle.geometry.color = color;
   }
 
-  inColision(orbitCircle, toleranceRange = 0) {
+  inCollision(orbitCircle, toleranceRange = 0, save = false) {
     const { circle } = orbitCircle;
-    const distance = this.#getDistanceTo(circle);
-    const radius = this.circle.geometry.radius + circle.geometry.radius;
+    const { d } = this.#getDistanceTo(circle);
+    const radius =
+      this.circle.geometry.radius + circle.geometry.radius + toleranceRange;
 
-    return distance < radius + toleranceRange;
+    const isCollisionDetected = d < radius;
+
+    if(save){
+      return this.#checkLastCollition(orbitCircle.id, isCollisionDetected);
+    }
+
+    return isCollisionDetected
+  }
+
+  renderLine(orbitCircle) {
+    const { centerX, centerY } = this.circle.geometry;
+    const { centerX: x2, centerY: y2 } = orbitCircle.circle.geometry;
+    const line = new Line(this.#canvas, {
+      x1: centerX,
+      y1: centerY,
+      x2,
+      y2,
+      color: '#d9d8d8ff',
+      width: 1
+    });
+    line.render();
+
+    this.#lines.push(line);
+  }
+
+  clearLines() {
+    this.#lines = [];
+  }
+
+  #getDistanceTo(circle) {
+    const { centerX: xc, centerY: yc } = circle.geometry;
+    const { centerX, centerY } = this.circle.geometry;
+    const dx = xc - centerX;
+    const dy = yc - centerY;
+    const d = Math.sqrt(Math.pow(dx, 2) + Math.pow(dy, 2));
+    return { d, dx, dy };
   }
 
   #getOrbitCenter(angle, orbitRadius) {
@@ -158,16 +230,49 @@ class OrbitingCircle {
   #getRadialVelocity(velocity, lastTime) {
     const now = performance.now();
     const delta = (now - lastTime) / 1000;
-
-    return { radialVelocity: velocity * delta * 5, lastTime: now };
+    const radialVelocity = velocity * delta * 3;
+    return { radialVelocity, lastTime: now };
   }
 
-  #getDistanceTo(circle) {
-    const { centerX: xc, centerY: yc } = circle.geometry;
-    const { centerX, centerY } = this.circle.geometry;
-    const dx = Math.pow(xc - centerX, 2);
-    const dy = Math.pow(yc - centerY, 2);
-    return Math.sqrt(dx + dy);
+  #getId() {
+    return Math.random().toString(36).substring(2, 7);
+  }
+
+  #addCircleInCollision(id) {
+    const timestamp = Date.now();
+    const circleInCollition = {
+      id,
+      timestamp
+    };
+    this.#circlesOnCollision.push(circleInCollition);
+  }
+
+  #removeCircleInCollision(id){
+    this.#circlesOnCollision = this.#circlesOnCollision.filter(c=>c.id !== id);
+  }
+
+  /**
+   * 
+   * @param {string} id 
+   * @param {boolean} inCollition 
+   * @returns boolean
+   */
+  #checkLastCollition(id, inCollition) {
+    const circle = this.#circlesOnCollision.find(c => c.id === id);
+
+    if (inCollition) {
+      if (!circle) {
+        this.#addCircleInCollision(id);
+        return true;
+      }
+      // Omit collision if within 200ms of last collision
+      return Date.now() - circle.timestamp >= 200;
+    } else {
+      if (circle) {
+        this.#removeCircleInCollision(id);
+      }
+      return false;
+    }
   }
 }
 
@@ -178,9 +283,10 @@ class CanvasApp {
   #MIN_ORBIT_RADIUS = 50;
   #MAX_ORBIT_RADIUS = 150;
   #MIN_ORBIT_VELOCITY = 1;
-  #MAX_ORBIT_VELOCITY = 8;
-  #RADIUS = 7;
-  #REPEAL_DELTA = 10;
+  #MAX_ORBIT_VELOCITY = 15;
+  #RADIUS = 8;
+  #REPEAL_DELTA = 5;
+  #LINE_DISTANCE = this.#REPEAL_DELTA + 20;
   #colitionHandlerListener;
 
   get circlesLenght() {
@@ -203,13 +309,9 @@ class CanvasApp {
   }
 
   animateCircle() {
-    this.#canvas.renderShadow('rgb(255 255 255 / 0.2)');
+    this.#canvas.renderShadow('rgb(255 255 255 / 0.4)');
 
-    this.#handleColition();
-
-    this.#orbitCircles.forEach((circle) => {
-      circle.updatePosition();
-    });
+    this.#handleCollision();
 
     requestAnimationFrame(() => this.animateCircle());
   }
@@ -220,7 +322,7 @@ class CanvasApp {
     );
   }
 
-  addColisionListener(handler){
+  addColisionListener(handler) {
     this.#colitionHandlerListener = handler;
   }
 
@@ -243,6 +345,14 @@ class CanvasApp {
       velocity,
       this.#canvas
     );
+
+    const inCollision = this.#orbitCircles
+      .map((oc) => oc.inCollision(circle, this.#REPEAL_DELTA))
+      .includes(true);
+    if (inCollision) {
+      return this.#generateCircle();
+    }
+    circle.updatePosition();
     this.#orbitCircles.push(circle);
   }
 
@@ -259,38 +369,45 @@ class CanvasApp {
     );
   }
 
-  #handleColition() {
+  #handleCollision() {
     const circles = this.#orbitCircles;
     const REPEAL = this.#REPEAL_DELTA;
-    const MIN_RADIUS = this.#MIN_ORBIT_RADIUS;
-    const MAX_RADIUS = this.#MAX_ORBIT_RADIUS;
 
     for (let i = 0; i < circles.length; i++) {
       const circleA = circles[i];
+      circleA.clearLines();
 
       for (let j = i + 1; j < circles.length; j++) {
         const circleB = circles[j];
 
-        if (!circleA.inColision(circleB, REPEAL)) continue;
-        this.colitions +=1;
-        if(this.#colitionHandlerListener) this.#colitionHandlerListener();
-        // Change colors on collision
-        circleA.updateColor(this.#getRandomColorHex());
-        circleB.updateColor(this.#getRandomColorHex());
-
-        // Adjust orbit radii
-        const [inner, outer] = this.#sortOrbits(circleA, circleB);
-        const innerRepeal = inner.orbitRadius - REPEAL;
-        const outerRepeal = outer.orbitRadius + inner.circleRadius + REPEAL;
-        inner.orbitRadius = Math.max(innerRepeal, MIN_RADIUS);
-        outer.orbitRadius = Math.min(outerRepeal, MAX_RADIUS);
-
+        if (circleA.inCollision(circleB, REPEAL, true)) {
+          this.#interactOnColision(circleA, circleB);
+        } else {
+          const closeToColision = circleA.inCollision(
+            circleB,
+            this.#LINE_DISTANCE
+          );
+          if (closeToColision) {
+            circleA.renderLine(circleB);
+          }
+        }
       }
+
+      circleA.updatePosition();
     }
   }
 
-  #sortOrbits(orbit1, orbit2) {
-    return [orbit1, orbit2].sort((a, b) => a.orbitRadius - b.orbitRadius);
+  #interactOnColision(circleA, circleB) {
+    this.colitions += 1;
+    if (this.#colitionHandlerListener) this.#colitionHandlerListener();
+    // Change colors on collision
+    circleA.updateColor(this.#getRandomColorHex());
+    circleB.updateColor(this.#getRandomColorHex());
+
+    const velocityA = circleA.velocity;
+    circleA.velocity = circleB.velocity;
+    circleB.velocity = velocityA;
+    //Busque implementar una correción de distancia, pero no lo logre.
   }
 }
 
@@ -298,15 +415,16 @@ window.addEventListener('load', () => {
   const counter = document.querySelector('.counter');
   const counterColision = document.querySelector('span.counter.colision');
   const app = new CanvasApp();
-  
-  const handleColition = ()=>counterColision.textContent = `Coliciones: ${app.colitions}`;
+
+  const handleColition = () =>
+    (counterColision.textContent = `Coliciones: ${app.colitions}`);
   const updateCounter = () =>
     (counter.textContent = 'Círculos: ' + app.circlesLenght);
-  
+
   app.startListenClick(updateCounter);
-  
+
   app.addColisionListener(handleColition);
-  
+
   app.listenDoubleClick((event) => {
     const { offsetX, offsetY } = event;
     app.destroyCircle(offsetX, offsetY);
