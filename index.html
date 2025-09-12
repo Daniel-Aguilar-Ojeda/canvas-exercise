@@ -2,9 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Canvas</title>
     <style type="text/css">
       * {
@@ -33,7 +31,7 @@
         margin-bottom: 1rem;
       }
 
-      .counter{
+      .counter {
         position: absolute;
         right: calc(50% - 200px);
         top: calc(50% - 205px);
@@ -42,20 +40,38 @@
         font-family: system-ui, sans-serif;
       }
 
-      .colision{
-        top: calc(50% - 182px);
-        font-size: 0.8rem;
+      .range-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 40rem;
+      }
+      .range-container input {
+        width: 50%;
+      }
+
+      .range-container span {
+        font-size: 1rem;
+        letter-spacing: 1px;
+        margin-top: 0.6rem;
       }
     </style>
   </head>
 
   <body>
     <span class="counter">Círculos: 0</span>
-    <span class="counter colision">Colisiones: 0</span>
-    <canvas
-      id="board"
-      height="300px"
-      width="400px"></canvas>
-    <script src="./index.js"></script>
+    <canvas id="board" height="300px" width="400px"></canvas>
+    <script type="module" src="./index.js"></script>
+    <div class="range-container">
+      <input
+        type="range"
+        min="1"
+        max="20"
+        step="0.5"
+        value="1"
+        id="gravityRange"
+      />
+      <span class="gravityLabel">Constante Gravitacional: </span>
+    </div>
   </body>
 </html>
